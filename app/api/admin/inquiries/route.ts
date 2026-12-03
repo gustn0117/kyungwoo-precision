@@ -1,14 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import { limitLogin } from "@/lib/login-rate-limit";
 import { supabaseAdmin, PRODUCT_BUCKET } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "1234";
-const ok = (pw: string | null | undefined) => typeof pw === "string" && pw === ADMIN_PASSWORD;
+const ok = (req: NextRequest, pw: string | null | undefined) =>
+  limitLogin(
+    req.headers,
+    typeof pw === "string" && pw !== "",
+    typeof pw === "string" && pw === ADMIN_PASSWORD,
+  ) === "ok";
 
 /** 문의 목록 (GET ?password=) */
 export async function GET(req: NextRequest) {
-  if (!ok(req.nextUrl.searchParams.get("password")))
+  if (!ok(req, req.nextUrl.searchParams.get("password")))
     return NextResponse.json({ error: "비밀번호가 올바르지 않습니다." }, { status: 401 });
   const sb = supabaseAdmin();
   const { data, error } = await sb
@@ -22,7 +28,7 @@ export async function GET(req: NextRequest) {
 /** 처리 완료 토글 (PATCH json: password, id, handled) */
 export async function PATCH(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
-  if (!ok(body.password))
+  if (!ok(req, body.password))
     return NextResponse.json({ error: "비밀번호가 올바르지 않습니다." }, { status: 401 });
   const id = Number(body.id);
   if (!id) return NextResponse.json({ error: "id가 없습니다." }, { status: 400 });
@@ -35,7 +41,7 @@ export async function PATCH(req: NextRequest) {
 /** 문의 삭제 (DELETE json: password, id) */
 export async function DELETE(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
-  if (!ok(body.password))
+  if (!ok(req, body.password))
     return NextResponse.json({ error: "비밀번호가 올바르지 않습니다." }, { status: 401 });
   const id = Number(body.id);
   if (!id) return NextResponse.json({ error: "id가 없습니다." }, { status: 400 });
